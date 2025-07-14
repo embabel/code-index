@@ -24,8 +24,8 @@ import org.springframework.boot.runApplication
 @SpringBootApplication
 @EnableAgentShell
 @EnableAgents(loggingTheme = LoggingThemes.STAR_WARS)
-class ProjectNameApplication
+class CodeIndexApplication
 
 fun main(args: Array<String>) {
-    runApplication<ProjectNameApplication>(*args)
+    runApplication<CodeIndexApplication>(*args)
 }
