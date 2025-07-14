@@ -1,41 +1,39 @@
-package com.embabel.codeindex
+package com.embabel.codeindex.service
 
-import org.kohsuke.github.GHDirection
-import org.kohsuke.github.GHIssue
-import org.kohsuke.github.GHIssueSearchBuilder
-import org.kohsuke.github.GHIssueState
-import org.kohsuke.github.GitHub
+import com.embabel.common.util.loggerFor
+import org.kohsuke.github.*
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDateTime
 
+/**
+ * Service to read issues from GitHub.
+ */
 @Service
-class GitHubReader(private val token: String? = null) {
+class GitHubReader(@Value("\${GITHUB_PERSONAL_ACCESS_TOKEN:#{null}}")
+                   private val token: String? = null) {
 
     val github: GitHub = if (token != null) GitHub.connectUsingOAuth(token) else GitHub.connectAnonymously()
 
     fun getRecentIssues(
         owner: String,
         repo: String,
-        hoursBack: Long = 240,
-        state: GHIssueState = GHIssueState.ALL,
+        daysBack: Long,
+        state: GHIssueState,
     ): List<GHIssue> {
         return try {
             val repository = github.getRepository("$owner/$repo")
-            val since = Instant.now().minus(Duration.ofHours(hoursBack))
+            val since = Instant.now().minus(Duration.ofDays(daysBack))
 
             repository.queryIssues()
                 .state(state)
                 .since(since)
                 .list()
-                .map {
-                    println(it.id)
-                    it }
-
                 .sortedByDescending { it.updatedAt }
         } catch (e: Exception) {
-            println("Error fetching recent issues: ${e.message}")
+            loggerFor<GitHubReader>().error("Error fetching recent issues: ${e.message}")
             emptyList()
         }
     }

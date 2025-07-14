@@ -1,35 +1,33 @@
 package com.embabel.codeindex
 
-import com.embabel.codeindex.domain.Issue
-import com.embabel.codeindex.domain.IssueRepository
+import com.embabel.codeindex.service.IssueIndexer
+import com.embabel.codeindex.service.IssueSearchRequest
+import org.kohsuke.github.GHIssueState
+import org.slf4j.LoggerFactory
 import org.springframework.shell.standard.ShellComponent
 import org.springframework.shell.standard.ShellMethod
 
 @ShellComponent
 class CodeIndexShell(
-    private val gitHubReader: GitHubReader,
-    private val issueRepository: IssueRepository,
+    private val issueIndexer: IssueIndexer,
 ) {
+
+    private val logger = LoggerFactory.getLogger(CodeIndexShell::class.java)
 
     @ShellMethod("Hello world command")
     fun index(): String {
-        val issues = gitHubReader.getRecentIssues("embabel", "embabel-agent", 240)
-        issues.forEach { issue ->
-            println("Issue: ${issue.title} - ${issue.htmlUrl}")
-            val issue = Issue(id = issue.id,
-                title = issue.title,
-                number = issue.number,
-                repository = issue.repository?.let { repo ->
-                    com.embabel.codeindex.domain.Repository(
-                        id = repo.id,
-                        name = repo.name,
-                        owner = com.embabel.codeindex.domain.Organization(name = repo.owner.login)
-                    )
-                } ?: throw IllegalArgumentException("Repository information is missing for issue ${issue.id}")
-            )
-            issueRepository.save(issue)
+        val indexed = issueIndexer.indexIssues("embabel", "embabel-agent")
+        return "Indexed ${indexed.size} issues."
+    }
+
+    @ShellMethod("Search issues")
+    fun search(query: String): String {
+        val results = issueIndexer.findIssues(IssueSearchRequest(query=query, state=GHIssueState.OPEN))
+        if (results.isEmpty()) {
+            return "No issues found for query: $query"
         }
-        return "Indexed ${issues.size} issues."
+        return results.joinToString("\n") { "${it.match.title} (${it.match.number}): ${it.score}" }
     }
 
 }
+

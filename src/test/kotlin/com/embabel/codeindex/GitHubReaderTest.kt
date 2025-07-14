@@ -1,6 +1,7 @@
 package com.embabel.codeindex
 
-import org.junit.jupiter.api.Assertions.*
+import com.embabel.codeindex.service.GitHubReader
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 

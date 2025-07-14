@@ -23,7 +23,8 @@ import org.springframework.boot.runApplication
 
 @SpringBootApplication
 @EnableAgentShell
-@EnableAgents(loggingTheme = LoggingThemes.STAR_WARS)
+@EnableAgents(loggingTheme = LoggingThemes.STAR_WARS,
+    localModels = ["ollama"])
 class CodeIndexApplication
 
 fun main(args: Array<String>) {

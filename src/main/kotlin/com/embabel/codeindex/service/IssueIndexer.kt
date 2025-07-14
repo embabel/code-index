@@ -1,0 +1,122 @@
+package com.embabel.codeindex.service
+
+import com.embabel.codeindex.domain.*
+import com.embabel.common.ai.model.AutoModelSelectionCriteria
+import com.embabel.common.ai.model.ModelProvider
+import com.embabel.common.core.types.SimilarityResult
+import com.embabel.common.core.types.SimpleSimilaritySearchResult
+import com.embabel.common.core.types.TextSimilaritySearchRequest
+import com.embabel.common.core.types.ZeroToOne
+import org.kohsuke.github.GHIssue
+import org.kohsuke.github.GHIssueState
+import org.neo4j.ogm.session.SessionFactory
+import org.slf4j.LoggerFactory
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+
+data class IssueSearchRequest(
+    override val query: String,
+    override val topK: Int = 10,
+    override val similarityThreshold: ZeroToOne = .0,
+    val state: GHIssueState,
+) : TextSimilaritySearchRequest
+
+/**
+ * Vector index issues
+ */
+@Service
+class IssueIndexer(
+    private val gitHubReader: GitHubReader,
+    private val issueRepository: IssueRepository,
+    private val organizationRepository: OrganizationRepository,
+    private val repositoryRepository: RepositoryRepository,
+    modelProvider: ModelProvider,
+    private val sessionFactory: SessionFactory,
+) {
+
+    private val logger = LoggerFactory.getLogger(IssueIndexer::class.java)
+
+    private val embeddingService = modelProvider.getEmbeddingService(AutoModelSelectionCriteria)
+
+    fun findIssues(sr: IssueSearchRequest): List<SimilarityResult<Issue>> {
+        val embedding = embeddingService.model.embed(sr.query)
+        val session = sessionFactory.openSession()
+
+        val query = """
+        CALL db.index.vector.queryNodes('issue_embeddings', ${'$'}k, ${'$'}queryVector) 
+        YIELD node AS m, score 
+        WHERE m.state = ${'$'}state AND score > ${'$'}similarityThreshold
+        RETURN m AS match, score
+        ORDER BY score DESC
+    """.trimIndent()
+
+        val params = mapOf(
+            "k" to sr.topK,
+            "state" to sr.state.name,
+            "queryVector" to embedding,
+            "similarityThreshold" to sr.similarityThreshold,
+        )
+
+        val results = session.query(query, params).queryResults()
+        return results.map { record ->
+            val issue = record["match"] as Issue
+            val score = record["score"] as Double
+            SimpleSimilaritySearchResult(issue, score)
+        }
+    }
+
+    @Transactional
+    fun indexIssues(
+        owner: String,
+        repo: String,
+    ): List<Issue> {
+        logger.info("Querying issues for {}/{}", owner, repo)
+        val issues = gitHubReader.getRecentIssues(owner, repo, daysBack=7, state = GHIssueState.ALL)
+        logger.info("Found {} issues for {}/{}. Indexing and persisting...", issues.size, owner, repo)
+
+        val indexed = issues.map { issue ->
+            logger.info("Issue: {}: {}", issue.title, issue.htmlUrl)
+            val embeddingBasis = (issue.body ?: "").ifBlank { issue.title }
+            val embedding = embeddingService.model.embed(embeddingBasis)
+             saveIssue(issue, embedding)
+        }
+        return indexed
+    }
+
+    private fun findOrSaveOrganization(name: String): Organization {
+        return organizationRepository.findById(name).orElse(run {
+            val gho = gitHubReader.github.getOrganization(name)
+            val newOrganization = Organization(
+                name = gho.login,
+            )
+            organizationRepository.save(newOrganization)
+        })
+    }
+
+    private fun findOrSaveRepository(id: Long): Repository {
+        return repositoryRepository.findById(id).orElse(run {
+            val ghr = gitHubReader.github.getRepositoryById(id)
+            val owner = findOrSaveOrganization(ghr.owner.name)
+            val newRepository = Repository(
+                id = ghr.id,
+                name = ghr.name,
+                owner = owner
+            )
+            repositoryRepository.save(newRepository)
+        })
+    }
+
+    fun saveIssue(issue: GHIssue, embedding: Embedding): Issue {
+        val repository: Repository = findOrSaveRepository(issue.repository.id)
+        val newIssue = Issue(
+            id = issue.id,
+            title = issue.title,
+            body = issue.body,
+            number = issue.number,
+            repository = repository,
+            state = issue.state,
+            embedding = embedding,
+        )
+        return issueRepository.save(newIssue)
+    }
+}
