@@ -5,13 +5,15 @@ import org.kohsuke.github.GHIssue
 import org.kohsuke.github.GHIssueSearchBuilder
 import org.kohsuke.github.GHIssueState
 import org.kohsuke.github.GitHub
+import org.springframework.stereotype.Service
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDateTime
 
+@Service
 class GitHubReader(private val token: String? = null) {
 
-    private val github = if (token != null) GitHub.connectUsingOAuth(token) else GitHub.connectAnonymously()
+    val github: GitHub = if (token != null) GitHub.connectUsingOAuth(token) else GitHub.connectAnonymously()
 
     fun getRecentIssues(
         owner: String,
@@ -27,6 +29,10 @@ class GitHubReader(private val token: String? = null) {
                 .state(state)
                 .since(since)
                 .list()
+                .map {
+                    println(it.id)
+                    it }
+
                 .sortedByDescending { it.updatedAt }
         } catch (e: Exception) {
             println("Error fetching recent issues: ${e.message}")
