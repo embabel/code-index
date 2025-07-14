@@ -1,5 +1,7 @@
 package com.embabel.codeindex
 
+import com.embabel.codeindex.domain.Developer
+import com.embabel.codeindex.domain.DeveloperRepository
 import com.embabel.codeindex.service.IssueIndexer
 import com.embabel.codeindex.service.IssueSearchRequest
 import org.kohsuke.github.GHIssueState
@@ -10,14 +12,27 @@ import org.springframework.shell.standard.ShellMethod
 @ShellComponent
 class CodeIndexShell(
     private val issueIndexer: IssueIndexer,
+    private val developerRepository: DeveloperRepository,
 ) {
 
     private val logger = LoggerFactory.getLogger(CodeIndexShell::class.java)
 
-    @ShellMethod("Hello world command")
+    @ShellMethod("Index issues")
     fun index(): String {
         val indexed = issueIndexer.indexIssues("embabel", "embabel-agent")
         return "Indexed ${indexed.size} issues."
+    }
+
+    @ShellMethod("create developers")
+    fun devs() {
+        val devs = listOf(
+            Developer("Alice", "Spring guru"),
+            Developer("Bob", "Configuration supremo"),
+            Developer("Charlie", "Database wizard"),
+            Developer("Diana", "Frontend specialist"),
+        )
+        developerRepository.saveAll(devs)
+
     }
 
     @ShellMethod("Search issues")

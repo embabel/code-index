@@ -26,7 +26,9 @@ import org.springframework.boot.runApplication
 @SpringBootApplication
 @EnableAgentShell
 @EnableAgents(loggingTheme = LoggingThemes.STAR_WARS,
-    localModels = ["ollama"])
+    localModels = ["ollama"],
+//    mcpServers = [McpServers.DOCKER]
+)
 class CodeIndexApplication
 
 fun main(args: Array<String>) {

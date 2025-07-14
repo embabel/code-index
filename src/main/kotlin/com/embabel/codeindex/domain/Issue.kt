@@ -50,3 +50,5 @@ data class Organization(
     @Id
     val name: String,
 )
+
+
