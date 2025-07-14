@@ -22,7 +22,13 @@ class CodeIndexShell(
 
     @ShellMethod("Search issues")
     fun search(query: String): String {
-        val results = issueIndexer.findIssues(IssueSearchRequest(query=query, state=GHIssueState.OPEN))
+        val isr = IssueSearchRequest(
+            query=query,
+            topK=10,
+            similarityThreshold=0.0,
+            state=GHIssueState.OPEN,
+        )
+        val results = issueIndexer.findIssues(isr)
         if (results.isEmpty()) {
             return "No issues found for query: $query"
         }

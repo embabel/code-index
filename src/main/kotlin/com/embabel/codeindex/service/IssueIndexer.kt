@@ -38,23 +38,23 @@ class IssueIndexer(
 
     private val embeddingService = modelProvider.getEmbeddingService(AutoModelSelectionCriteria)
 
-    fun findIssues(sr: IssueSearchRequest): List<SimilarityResult<Issue>> {
-        val embedding = embeddingService.model.embed(sr.query)
+    fun findIssues(issueSearchRequest: IssueSearchRequest): List<SimilarityResult<Issue>> {
+        val embedding = embeddingService.model.embed(issueSearchRequest.query)
         val session = sessionFactory.openSession()
-//WHERE (${'$'}state = 'ALL' OR m.state = ${'$'}state) AND score > ${'$'}similarityThreshold
         val query = """
         CALL db.index.vector.queryNodes('issue_embeddings', ${'$'}k, ${'$'}queryVector) 
         YIELD node AS m, score 
+        WHERE (${'$'}state = 'ALL' OR m.state = ${'$'}state) AND score > ${'$'}similarityThreshold
         RETURN m AS match, score
         ORDER BY score DESC
     """.trimIndent()
-
         val params = mapOf(
-            "k" to sr.topK,
-            "state" to sr.state.name,
+            "k" to issueSearchRequest.topK,
+            "state" to issueSearchRequest.state.name,
             "queryVector" to embedding,
-            "similarityThreshold" to sr.similarityThreshold,
+            "similarityThreshold" to issueSearchRequest.similarityThreshold,
         )
+        logger.info("Searching for issues {} with query {}, params={}", issueSearchRequest, query, params)
 
         val results = session.query(query, params).queryResults()
         return results.map { record ->
