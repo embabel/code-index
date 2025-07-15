@@ -39,10 +39,22 @@ data class ResearchedIssues(
     val issues: List<ResearchedIssue>
 )
 
+data class DeveloperChoice(
+    val developer: Developer,
+    val reason: String,
+)
+
+data class AssignedIssue(
+    val researchedIssue: ResearchedIssue,
+    val developer: DeveloperChoice?,
+)
+
 data class IssueActionSummary(
     val text: String,
-    val issuesToAction: List<ResearchedIssue>,
+    val issuesToAction: List<AssignedIssue>,
 )
+
+
 
 @ConfigurationProperties("issue.manager")
 data class IssueManagerConfig(
@@ -99,28 +111,29 @@ class IssueManagerAgent(
             ${actionList.joinToString("\n") { "${it.issue.title} (${it.issue.number}) - Difficulty: ${it.difficultyOfSolving}" }}
         """.trimIndent())
         val allDevs = developerRepository.findAll()
-        context.parallelMap(actionList, maxConcurrency = 5) { issue ->
-            val dev = findAppropriateDeveloper(issue.issue, context.promptRunner(LlmOptions.fromModel(config.summaryModel)), allDevs)
-            if (dev != null) {
-                issue.assignToDeveloper(dev) // Assign to a developer, could be parameterized
+        val assignedIssues = context.parallelMap(actionList, maxConcurrency = 5) { issue ->
+            val developerChoice = findAppropriateDeveloper(issue.issue, context.promptRunner(LlmOptions.fromModel(config.summaryModel)), allDevs)
+            if (developerChoice != null) {
+                issue.assignToDeveloper(developerChoice.developer) // Assign to a developer, could be parameterized
             }
+            AssignedIssue(issue, developerChoice)
         }
 
         return IssueActionSummary(
             text = summary,
-            issuesToAction = actionList
+            issuesToAction = assignedIssues,
         )
     }
 
-    private fun findAppropriateDeveloper(issue: Issue, promptRunner: PromptRunner, developers: Iterable<Developer>): Developer? {
-        data class DeveloperChoice(val name: String, val reason: String)
-        val developerChoice = promptRunner.createObject<DeveloperChoice>("""
+    private fun findAppropriateDeveloper(issue: Issue, promptRunner: PromptRunner, developers: Iterable<Developer>): DeveloperChoice? {
+        data class DeveloperNameChoice(val name: String, val reason: String)
+        val developerNameChoice = promptRunner.createObject<DeveloperNameChoice>("""
             Given the issue title and body, suggest a developer who would be best suited to solve this issue.
             Issue title: ${issue.title}
             Issue body: ${issue.body}
             Developers: ${developers.joinToString(", ") {dev -> "Dev name: [${dev.name}], dev skills=[${dev.skillSet}]" }}
         """.trimIndent())
-        logger.info("Developer choice $developerChoice for issue: ${issue.title} (${issue.number})")
-        return developers.firstOrNull { it.name == developerChoice.name }
+        logger.info("Developer choice $developerNameChoice for issue: ${issue.title} (${issue.number})")
+        return developers.firstOrNull { it.name == developerNameChoice.name }?.let  {dev -> DeveloperChoice(dev, developerNameChoice.reason) }
     }
 }

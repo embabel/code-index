@@ -15,13 +15,11 @@ import org.springframework.transaction.annotation.EnableTransactionManagement
 @EnableNeo4jRepositories
 @EnableTransactionManagement
 class NeoOgmConfig(
-    @Value("\${spring.neo4j.uri}")
+    @param:Value("\${spring.neo4j.uri}")
     private val uri: String,
-
-    @Value("\${spring.neo4j.authentication.username}")
+    @param:Value("\${spring.neo4j.authentication.username}")
     private val username: String,
-
-    @Value("\${spring.neo4j.authentication.password}")
+    @param:Value("\${spring.neo4j.authentication.password}")
     private val password: String,
 ) {
 
