@@ -5,7 +5,6 @@ import com.embabel.codeindex.domain.DeveloperRepository
 import com.embabel.codeindex.service.IssueIndexer
 import com.embabel.codeindex.service.IssueSearchRequest
 import org.kohsuke.github.GHIssueState
-import org.slf4j.LoggerFactory
 import org.springframework.shell.standard.ShellComponent
 import org.springframework.shell.standard.ShellMethod
 
@@ -14,8 +13,6 @@ class CodeIndexShell(
     private val issueIndexer: IssueIndexer,
     private val developerRepository: DeveloperRepository,
 ) {
-
-    private val logger = LoggerFactory.getLogger(CodeIndexShell::class.java)
 
     @ShellMethod("Index issues")
     fun index(): String {
@@ -26,10 +23,11 @@ class CodeIndexShell(
     @ShellMethod("create developers")
     fun devs() {
         val devs = listOf(
-            Developer("Alice", "Spring guru"),
-            Developer("Bob", "Configuration supremo"),
-            Developer("Charlie", "Database wizard"),
-            Developer("Diana", "Frontend specialist"),
+            Developer("Rod", "team lead and chief architect, hands on, handles toughest issues and especially design decisions"),
+            Developer("Alex", "Spring/Kotlin engineer who set up all Maven builds and CI/CD"),
+            Developer("Arjen", "Brilliant former core Spring developer"),
+            Developer("Igor", "Helps Alex with some tasks"),
+            Developer("Jim", "Docker expert, also knows Kotlin and Java"),
         )
         developerRepository.saveAll(devs)
 

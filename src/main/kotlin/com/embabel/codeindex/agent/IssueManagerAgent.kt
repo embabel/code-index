@@ -79,7 +79,7 @@ class IssueManagerAgent(
             Given this user input, search for GitHub issues that match the query.
             User input: ${userInput.content}
         """.trimIndent())
-        val issues = issueIndexer.findIssues(IssueSearchRequest(searchQuery, topK = 10, similarityThreshold = 0.0, state = GHIssueState.ALL))
+        val issues = issueIndexer.findIssues(IssueSearchRequest(searchQuery, topK = 10, similarityThreshold = 0.0, state = GHIssueState.OPEN))
         return MatchingIssues(issues)
     }
 
@@ -127,12 +127,13 @@ class IssueManagerAgent(
 
     private fun findAppropriateDeveloper(issue: Issue, promptRunner: PromptRunner, developers: Iterable<Developer>): DeveloperChoice? {
         data class DeveloperNameChoice(val name: String, val reason: String)
-        val developerNameChoice = promptRunner.createObject<DeveloperNameChoice>("""
+        val prompt = """
             Given the issue title and body, suggest a developer who would be best suited to solve this issue.
             Issue title: ${issue.title}
             Issue body: ${issue.body}
-            Developers: ${developers.joinToString(", ") {dev -> "Dev name: [${dev.name}], dev skills=[${dev.skillSet}]" }}
-        """.trimIndent())
+            Available developers: \n${developers.joinToString("\n\t-") {dev -> "Developer name: [${dev.name}], skills=[${dev.skillSet}]" }}
+        """.trimIndent()
+        val developerNameChoice = promptRunner.createObject<DeveloperNameChoice>(prompt)
         logger.info("Developer choice $developerNameChoice for issue: ${issue.title} (${issue.number})")
         return developers.firstOrNull { it.name == developerNameChoice.name }?.let  {dev -> DeveloperChoice(dev, developerNameChoice.reason) }
     }
