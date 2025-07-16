@@ -1,5 +1,6 @@
 package com.embabel.codeindex.service
 
+import com.embabel.agent.rag.*
 import com.embabel.codeindex.domain.*
 import com.embabel.common.ai.model.AutoModelSelectionCriteria
 import com.embabel.common.ai.model.ModelProvider
@@ -32,11 +33,42 @@ class IssueIndexer(
     private val repositoryRepository: RepositoryRepository,
     modelProvider: ModelProvider,
     private val sessionFactory: SessionFactory,
-) {
+) : NavigableRagService {
 
     private val logger = LoggerFactory.getLogger(IssueIndexer::class.java)
 
     private val embeddingService = modelProvider.getEmbeddingService(AutoModelSelectionCriteria)
+
+    override fun search(ragRequest: RagRequest): RagResponse {
+        val issues = findIssues(IssueSearchRequest(
+            query = ragRequest.query,
+            topK = ragRequest.topK,
+            similarityThreshold = ragRequest.similarityThreshold,
+            state = GHIssueState.ALL,
+        ))
+        return RagResponse(
+            service = this.name,
+            results = issues,
+        )
+    }
+
+    override fun explore(
+        retrievable: Retrievable,
+        explorationRequest: ExplorationRequest
+    ): Retrievable {
+        if (retrievable is Issue) {
+            return issueRepository.findById(retrievable.gihubId, (explorationRequest as? DepthExplorationRequest)?.depth ?: 2).orElseThrow()
+        }
+        return retrievable
+    }
+
+    override val name: String = "Issue Indexer"
+
+    override val description: String = "Indexes GitHub issues and allows searching for similar issues based on their embeddings."
+
+    override fun infoString(verbose: Boolean?): String {
+        return "Issue Indexer Service: $name, Description: $description, Model: ${embeddingService.infoString(verbose)}"
+    }
 
     fun findIssues(issueSearchRequest: IssueSearchRequest): List<SimilarityResult<Issue>> {
         val embedding = embeddingService.model.embed(issueSearchRequest.query)
@@ -108,7 +140,7 @@ class IssueIndexer(
     fun saveIssue(issue: GHIssue, embedding: Embedding): Issue {
         val repository: Repository = findOrSaveRepository(issue.repository.id)
         val newIssue = Issue(
-            id = issue.id,
+            gihubId = issue.id,
             title = issue.title,
             body = issue.body,
             number = issue.number,

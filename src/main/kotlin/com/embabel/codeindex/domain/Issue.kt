@@ -1,5 +1,6 @@
 package com.embabel.codeindex.domain
 
+import com.embabel.agent.rag.MappedEntity
 import org.kohsuke.github.GHIssueState
 import org.neo4j.ogm.annotation.Id
 import org.neo4j.ogm.annotation.NodeEntity
@@ -16,7 +17,7 @@ interface Embedded {
 @NodeEntity
 data class Issue(
     @Id
-    val id: Long,
+    val gihubId: Long,
     val title: String,
     val body: String?,
     val number: Int,
@@ -24,7 +25,28 @@ data class Issue(
     @Relationship(type="BELONGS_TO", direction = Relationship.Direction.OUTGOING)
     val repository: Repository?,
     val state: GHIssueState,
-) : Embedded {
+) : Embedded, MappedEntity {
+
+    override val id: String
+        get() = gihubId.toString()
+
+    override val description: String
+        get() = body ?: title
+
+    override val labels: Set<String>
+        get() = setOf("Issue")
+
+    override val properties: Map<String, Any>
+        get() = mapOf(
+            "id" to id,
+            "title" to title,
+            "number" to number,
+            "state" to state.name,
+            "repository" to (repository?.name ?: "unknown"),
+        )
+
+    override val metadata: Map<String, Any?>
+        get() = emptyMap()
 
     /**
      * Allows us to change embedding of an existing object, while retaining identity.
