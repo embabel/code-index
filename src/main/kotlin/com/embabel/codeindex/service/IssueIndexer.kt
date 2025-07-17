@@ -73,6 +73,7 @@ class IssueIndexer(
     fun findIssues(issueSearchRequest: IssueSearchRequest): List<SimilarityResult<Issue>> {
         val embedding = embeddingService.model.embed(issueSearchRequest.query)
         val session = sessionFactory.openSession()
+        //  CALL db.index.fulltext.queryNodes('issue_fulltext', ${'$'}queryText)
         val query = """
         CALL db.index.vector.queryNodes('issue_embeddings', ${'$'}k, ${'$'}queryVector) 
         YIELD node AS m, score 
@@ -150,4 +151,11 @@ class IssueIndexer(
         )
         return issueRepository.save(newIssue)
     }
+}
+
+private fun String.sanitizeFulltextQuery(): String {
+    return this
+        .replace(Regex("[\":\\\\]"), " ")  // Replace colons, quotes, and backslashes
+        .replace(Regex("\\s+"), " ")       // Replace multiple spaces with single space
+        .trim()
 }
