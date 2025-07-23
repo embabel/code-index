@@ -1,18 +1,12 @@
 package com.embabel.codeindex.domain
 
+import com.embabel.agent.rag.Embedded
+import com.embabel.agent.rag.Embedding
 import com.embabel.agent.rag.MappedEntity
 import org.kohsuke.github.GHIssueState
 import org.neo4j.ogm.annotation.Id
 import org.neo4j.ogm.annotation.NodeEntity
 import org.neo4j.ogm.annotation.Relationship
-
-typealias Embedding = FloatArray
-
-interface Embedded {
-
-    val embedding: Embedding?
-
-}
 
 @NodeEntity
 data class Issue(
@@ -47,6 +41,14 @@ data class Issue(
 
     override val metadata: Map<String, Any?>
         get() = emptyMap()
+
+    override fun embeddableValue(): String  =
+        """|
+           |Issue 
+           |repository: ${repository?.name ?: "unknown"}
+           |title: $title
+           |body: [$body]
+           |""".trimMargin()
 
     /**
      * Allows us to change embedding of an existing object, while retaining identity.

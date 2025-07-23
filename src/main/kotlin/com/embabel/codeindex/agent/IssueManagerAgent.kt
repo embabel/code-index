@@ -102,7 +102,7 @@ class IssueManagerAgent(
     }
 
     @Action
-    @AchievesGoal("Issues have been processed")
+    @AchievesGoal(description="Issues have been processed")
     fun processIssues(issues: ResearchedIssues, context: OperationContext): IssueActionSummary {
         val actionList = issues.issues.filter { it.difficultyOfSolving < 5 }
         val summary = context.promptRunner(LlmOptions.fromModel(config.summaryModel))

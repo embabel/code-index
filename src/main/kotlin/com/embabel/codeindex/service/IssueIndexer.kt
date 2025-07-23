@@ -33,7 +33,7 @@ class IssueIndexer(
     private val repositoryRepository: RepositoryRepository,
     modelProvider: ModelProvider,
     private val sessionFactory: SessionFactory,
-) : NavigableRagService {
+) : NavigableRagService, RepositoryRagService {
 
     private val logger = LoggerFactory.getLogger(IssueIndexer::class.java)
 
@@ -60,6 +60,24 @@ class IssueIndexer(
             return issueRepository.findById(retrievable.gihubId, (explorationRequest as? DepthExplorationRequest)?.depth ?: 2).orElseThrow()
         }
         return retrievable
+    }
+
+    override fun findById(
+        id: String,
+        label: String,
+        explorationRequest: ExplorationRequest,
+    ): EntityData? {
+        return when (label) {
+            "Issue" -> issueRepository.findById(id.toLong(), (explorationRequest as? DepthExplorationRequest)?.depth ?: 2).orElse(null)
+            else -> null
+        }
+    }
+
+    override fun save(entityData: EntityData): EntityData {
+        return when (entityData) {
+            is Issue -> issueRepository.save(entityData)
+            else -> throw IllegalArgumentException("Unsupported entity type: ${entityData::class.java}")
+        }
     }
 
     override val name: String = "Issue Indexer"
