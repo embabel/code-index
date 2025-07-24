@@ -24,25 +24,13 @@ data class Issue(
     override val id: String
         get() = gihubId.toString()
 
-    override val description: String
-        get() = body ?: title
-
     override val labels: Set<String>
         get() = setOf("Issue")
-
-    override val properties: Map<String, Any>
-        get() = mapOf(
-            "id" to id,
-            "title" to title,
-            "number" to number,
-            "state" to state.name,
-            "repository" to (repository?.name ?: "unknown"),
-        )
 
     override val metadata: Map<String, Any?>
         get() = emptyMap()
 
-    override fun embeddableValue(): String  =
+    override fun infoString(verbose: Boolean?): String  =
         """|
            |Issue 
            |repository: ${repository?.name ?: "unknown"}
