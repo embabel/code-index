@@ -30,7 +30,14 @@ class CodeIndexShell(
             Developer("Jim", "Docker expert, also knows Kotlin and Java"),
         )
         developerRepository.saveAll(devs)
+    }
 
+    @ShellMethod("Issue clusters")
+    fun clusters(): String {
+        val clusters = issueIndexer.issueClusters()
+        return clusters.joinToString("\n") { cluster ->
+           "${cluster.similar.size} - Cluster from ${cluster.anchor.title} to ${cluster.similar.joinToString(", ")}"
+        }
     }
 
     @ShellMethod("Search issues")

@@ -1,6 +1,7 @@
 package com.embabel.codeindex.service
 
 import com.embabel.agent.rag.*
+import com.embabel.boogie.neo.ogm.OgmCypherSearch
 import com.embabel.codeindex.domain.*
 import com.embabel.common.ai.model.AutoModelSelectionCriteria
 import com.embabel.common.ai.model.ModelProvider
@@ -10,6 +11,8 @@ import com.embabel.common.core.types.TextSimilaritySearchRequest
 import com.embabel.common.core.types.ZeroToOne
 import org.kohsuke.github.GHIssue
 import org.kohsuke.github.GHIssueState
+import org.neo4j.driver.internal.InternalNode
+import org.neo4j.driver.internal.value.IntegerValue
 import org.neo4j.ogm.session.SessionFactory
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -31,9 +34,10 @@ class IssueIndexer(
     private val issueRepository: IssueRepository,
     private val organizationRepository: OrganizationRepository,
     private val repositoryRepository: RepositoryRepository,
+    private val cypherSearch: OgmCypherSearch,
     modelProvider: ModelProvider,
     private val sessionFactory: SessionFactory,
-) : NavigableRagService, RepositoryRagService {
+) : NavigableRagService /*RepositoryRagService*/ {
 
     private val logger = LoggerFactory.getLogger(IssueIndexer::class.java)
 
@@ -62,18 +66,18 @@ class IssueIndexer(
         return retrievable
     }
 
-    override fun findById(
+     fun findById(
         id: String,
         label: String,
         explorationRequest: ExplorationRequest,
-    ): EntityData? {
+    ): Issue? {
         return when (label) {
             "Issue" -> issueRepository.findById(id.toLong(), (explorationRequest as? DepthExplorationRequest)?.depth ?: 2).orElse(null)
             else -> null
         }
     }
 
-    override fun save(entityData: EntityData): EntityData {
+     fun save(entityData: EntityData): EntityData {
         return when (entityData) {
             is Issue -> issueRepository.save(entityData)
             else -> throw IllegalArgumentException("Unsupported entity type: ${entityData::class.java}")
@@ -113,6 +117,43 @@ class IssueIndexer(
             val score = record["score"] as Double
             SimpleSimilaritySearchResult(issue, score)
         }
+    }
+
+    data class SimilarIssue(val githubId: Long)
+
+    data class Cluster(
+        val anchor: Issue,
+        val similar: List<SimilarityResult<SimilarIssue>>,
+    )
+
+    @Transactional(readOnly = true)
+    fun issueClusters(): List<Cluster> {
+        val result = cypherSearch.query(
+            purpose="cluster",
+            query="vector_cluster",
+            params = mapOf(
+                "vectorIndex" to "issue_embeddings",
+                "state" to GHIssueState.ALL,
+                "similarityThreshold" to 0.5,
+                "k" to 10,
+            ),
+            session = null,
+            logger = logger,
+        )
+        return result.map { row ->
+            val anchor = row["anchor"] as Issue
+            val similarIssues = (row["similarIssues"]) as Array<Map<String, Any>>
+            val similar = similarIssues.map { issueMap ->
+                // TODO This is messy
+                val inode = issueMap["match"] as InternalNode
+                val matchId = inode.get("gihubId") as IntegerValue
+
+                val score = issueMap["score"] as Double
+                SimpleSimilaritySearchResult(SimilarIssue(matchId.asLong()), score)
+            }
+            Cluster(anchor, similar)
+        }
+
     }
 
     @Transactional
