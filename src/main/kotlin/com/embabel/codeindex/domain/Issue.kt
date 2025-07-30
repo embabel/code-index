@@ -11,7 +11,7 @@ import org.neo4j.ogm.annotation.Relationship
 @NodeEntity
 data class Issue(
     @Id
-    val gihubId: Long,
+    val githubId: Long,
     val title: String,
     val body: String?,
     val number: Int,
@@ -22,7 +22,7 @@ data class Issue(
 ) : Embedded, MappedEntity {
 
     override val id: String
-        get() = gihubId.toString()
+        get() = githubId.toString()
 
     override val labels: Set<String>
         get() = setOf("Issue")

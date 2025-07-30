@@ -61,7 +61,7 @@ class IssueIndexer(
         explorationRequest: ExplorationRequest
     ): Retrievable {
         if (retrievable is Issue) {
-            return issueRepository.findById(retrievable.gihubId, (explorationRequest as? DepthExplorationRequest)?.depth ?: 2).orElseThrow()
+            return issueRepository.findById(retrievable.githubId, (explorationRequest as? DepthExplorationRequest)?.depth ?: 2).orElseThrow()
         }
         return retrievable
     }
@@ -146,14 +146,14 @@ class IssueIndexer(
             val similar = similarIssues.map { issueMap ->
                 // TODO This is messy
                 val inode = issueMap["match"] as InternalNode
-                val matchId = inode.get("gihubId") as IntegerValue
+                val matchId = inode.get("githubId") as IntegerValue
 
                 val score = issueMap["score"] as Double
+//                issueRepository.findById(matchId.asLong())
                 SimpleSimilaritySearchResult(SimilarIssue(matchId.asLong()), score)
             }
             Cluster(anchor, similar)
         }
-
     }
 
     @Transactional
@@ -200,7 +200,7 @@ class IssueIndexer(
     fun saveIssue(issue: GHIssue, embedding: Embedding): Issue {
         val repository: Repository = findOrSaveRepository(issue.repository.id)
         val newIssue = Issue(
-            gihubId = issue.id,
+            githubId = issue.id,
             title = issue.title,
             body = issue.body,
             number = issue.number,
