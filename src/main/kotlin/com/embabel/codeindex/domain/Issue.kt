@@ -30,7 +30,7 @@ data class Issue(
     override val metadata: Map<String, Any?>
         get() = emptyMap()
 
-    override fun infoString(verbose: Boolean?): String  =
+    override fun infoString(verbose: Boolean?, indent: Int): String  =
         """|
            |Issue 
            |repository: ${repository?.name ?: "unknown"}

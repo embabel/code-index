@@ -88,7 +88,7 @@ class IssueIndexer(
 
     override val description: String = "Indexes GitHub issues and allows searching for similar issues based on their embeddings."
 
-    override fun infoString(verbose: Boolean?): String {
+    override fun infoString(verbose: Boolean?, indent: Int): String {
         return "Issue Indexer Service: $name, Description: $description, Model: ${embeddingService.infoString(verbose)}"
     }
 
