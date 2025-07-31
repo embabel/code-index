@@ -1,7 +1,7 @@
 package com.embabel.codeindex.service
 
 import com.embabel.agent.rag.*
-import com.embabel.boogie.neo.ogm.OgmCypherSearch
+import com.embabel.agent.rag.neo.ogm.OgmCypherSearch
 import com.embabel.codeindex.domain.*
 import com.embabel.common.ai.model.AutoModelSelectionCriteria
 import com.embabel.common.ai.model.ModelProvider
