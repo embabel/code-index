@@ -137,7 +137,6 @@ class IssueIndexer(
                 "similarityThreshold" to 0.5,
                 "k" to 10,
             ),
-            session = null,
             logger = logger,
         )
         return result.map { row ->

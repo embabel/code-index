@@ -62,7 +62,7 @@ val query = """
 
 ### Vector Embeddings for Semantic Search
 
-- **LLM-Powered Embeddings**: Issues are embedded into vector space using state-of-the-art LLM embedding models
+- **LLM-Powered Embeddings**: Issues are embedded into vector space using embedding models
 - **Semantic Similarity**: Searches performed using cosine similarity in Neo4j's vector index
 - **Configurable Parameters**: Adjustable similarity threshold, result count, and issue state filtering
 - **Persistent Storage**: Embeddings stored directly with issue data in Neo4j for efficient retrieval
@@ -94,7 +94,7 @@ cd scripts
 
 ### Example Agents
 
-#### WriteAndReviewAgent
+#### WriteAndReviewAgent (for reference)
 Uses one LLM with a high temperature and creative persona to write a story based on your input,
 then another LLM with a low temperature and different persona to review the story.
 
@@ -130,6 +130,13 @@ fun processIssues(issues: ResearchedIssues, context: OperationContext): IssueAct
     )
 }
 ```
+
+Run these commands in the shell to interact with the agents:
+
+- `devs`: Create all sample developers. _Do this once only._
+- `index`: Create all sample issues.
+- `search`: Search for issues using natural language queries.
+- `cluster`: Find similar issues
 
 ## Architecture
 

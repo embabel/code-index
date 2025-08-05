@@ -15,9 +15,7 @@
  */
 package com.embabel
 
-import com.embabel.agent.config.annotation.EnableAgentShell
-import com.embabel.agent.config.annotation.EnableAgents
-import com.embabel.agent.config.annotation.LoggingThemes
+import com.embabel.agent.config.annotation.*
 import org.springframework.boot.autoconfigure.SpringBootApplication
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan
 import org.springframework.boot.runApplication
@@ -26,8 +24,8 @@ import org.springframework.boot.runApplication
 @SpringBootApplication
 @EnableAgentShell
 @EnableAgents(loggingTheme = LoggingThemes.STAR_WARS,
-    localModels = ["ollama"],
-//    mcpServers = [McpServers.DOCKER]
+    localModels = [LocalModels.OLLAMA],
+    mcpServers = [McpServers.DOCKER_DESKTOP]
 )
 class CodeIndexApplication
 

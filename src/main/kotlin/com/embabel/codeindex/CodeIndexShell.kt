@@ -28,6 +28,7 @@ class CodeIndexShell(
             Developer("Arjen", "Brilliant former core Spring developer"),
             Developer("Igor", "Helps Alex with some tasks"),
             Developer("Jim", "Docker expert, also knows Kotlin and Java"),
+            Developer("Jasper", "Knows Spring and Kotlin, expert on Neo4j and graph databases"),
         )
         developerRepository.saveAll(devs)
     }
