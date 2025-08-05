@@ -44,12 +44,14 @@ class IssueIndexer(
     private val embeddingService = modelProvider.getEmbeddingService(AutoModelSelectionCriteria)
 
     override fun search(ragRequest: RagRequest): RagResponse {
-        val issues = findIssues(IssueSearchRequest(
-            query = ragRequest.query,
-            topK = ragRequest.topK,
-            similarityThreshold = ragRequest.similarityThreshold,
-            state = GHIssueState.ALL,
-        ))
+        val issues = findIssues(
+            IssueSearchRequest(
+                query = ragRequest.query,
+                topK = ragRequest.topK,
+                similarityThreshold = ragRequest.similarityThreshold,
+                state = GHIssueState.ALL,
+            )
+        )
         return RagResponse(
             service = this.name,
             results = issues,
@@ -61,23 +63,30 @@ class IssueIndexer(
         explorationRequest: ExplorationRequest
     ): Retrievable {
         if (retrievable is Issue) {
-            return issueRepository.findById(retrievable.githubId, (explorationRequest as? DepthExplorationRequest)?.depth ?: 2).orElseThrow()
+            return issueRepository.findById(
+                retrievable.githubId,
+                (explorationRequest as? DepthExplorationRequest)?.depth ?: 2
+            ).orElseThrow()
         }
         return retrievable
     }
 
-     fun findById(
+    fun findById(
         id: String,
         label: String,
         explorationRequest: ExplorationRequest,
     ): Issue? {
         return when (label) {
-            "Issue" -> issueRepository.findById(id.toLong(), (explorationRequest as? DepthExplorationRequest)?.depth ?: 2).orElse(null)
+            "Issue" -> issueRepository.findById(
+                id.toLong(),
+                (explorationRequest as? DepthExplorationRequest)?.depth ?: 2
+            ).orElse(null)
+
             else -> null
         }
     }
 
-     fun save(entityData: EntityData): EntityData {
+    fun save(entityData: EntityData): EntityData {
         return when (entityData) {
             is Issue -> issueRepository.save(entityData)
             else -> throw IllegalArgumentException("Unsupported entity type: ${entityData::class.java}")
@@ -86,7 +95,8 @@ class IssueIndexer(
 
     override val name: String = "Issue Indexer"
 
-    override val description: String = "Indexes GitHub issues and allows searching for similar issues based on their embeddings."
+    override val description: String =
+        "Indexes GitHub issues and allows searching for similar issues based on their embeddings."
 
     override fun infoString(verbose: Boolean?, indent: Int): String {
         return "Issue Indexer Service: $name, Description: $description, Model: ${embeddingService.infoString(verbose)}"
@@ -119,18 +129,11 @@ class IssueIndexer(
         }
     }
 
-    data class SimilarIssue(val githubId: Long)
-
-    data class Cluster(
-        val anchor: Issue,
-        val similar: List<SimilarityResult<SimilarIssue>>,
-    )
-
     @Transactional(readOnly = true)
-    fun issueClusters(): List<Cluster> {
+    fun issueClusters(): List<EntityCluster<Issue>> {
         val result = cypherSearch.query(
-            purpose="cluster",
-            query="vector_cluster",
+            purpose = "cluster",
+            query = "vector_cluster",
             params = mapOf(
                 "vectorIndex" to "issue_embeddings",
                 "state" to GHIssueState.ALL,
@@ -146,12 +149,11 @@ class IssueIndexer(
                 // TODO This is messy
                 val inode = issueMap["match"] as InternalNode
                 val matchId = inode.get("githubId") as IntegerValue
-
                 val score = issueMap["score"] as Double
-//                issueRepository.findById(matchId.asLong())
-                SimpleSimilaritySearchResult(SimilarIssue(matchId.asLong()), score)
+                val match = issueRepository.findById(matchId.asLong()).orElseThrow()
+                SimpleSimilaritySearchResult(match, score)
             }
-            Cluster(anchor, similar)
+            EntityCluster(anchor, similar)
         }
     }
 
@@ -161,14 +163,14 @@ class IssueIndexer(
         repo: String,
     ): List<Issue> {
         logger.info("Querying issues for {}/{}", owner, repo)
-        val issues = gitHubReader.getRecentIssues(owner, repo, daysBack=7, state = GHIssueState.ALL)
+        val issues = gitHubReader.getRecentIssues(owner, repo, daysBack = 7, state = GHIssueState.ALL)
         logger.info("Found {} issues for {}/{}. Indexing and persisting...", issues.size, owner, repo)
 
         val indexed = issues.map { issue ->
             logger.info("Issue: {}: {}", issue.title, issue.htmlUrl)
             val embeddingBasis = (issue.body ?: "").ifBlank { issue.title }
             val embedding = embeddingService.model.embed(embeddingBasis)
-             saveIssue(issue, embedding)
+            saveIssue(issue, embedding)
         }
         return indexed
     }
