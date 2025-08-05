@@ -54,7 +54,7 @@ data class Repository(
     val id: Long,
     val name: String,
     @Relationship(type="BELONGS_TO", direction = Relationship.Direction.OUTGOING)
-    val owner: Organization,
+    val owner: Organization?,
 )
 
 @NodeEntity

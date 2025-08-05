@@ -1,5 +1,9 @@
 package com.embabel.codeindex
 
+import com.embabel.agent.api.common.autonomy.AgentInvocation
+import com.embabel.agent.core.AgentPlatform
+import com.embabel.agent.domain.io.UserInput
+import com.embabel.codeindex.agent.IssueActionSummary
 import com.embabel.codeindex.domain.Developer
 import com.embabel.codeindex.domain.DeveloperRepository
 import com.embabel.codeindex.service.IssueIndexer
@@ -12,13 +16,8 @@ import org.springframework.shell.standard.ShellMethod
 class CodeIndexShell(
     private val issueIndexer: IssueIndexer,
     private val developerRepository: DeveloperRepository,
+    private val agentPlatform: AgentPlatform,
 ) {
-
-    @ShellMethod("Index issues")
-    fun index(): String {
-        val indexed = issueIndexer.indexIssues("embabel", "embabel-agent")
-        return "Indexed ${indexed.size} issues."
-    }
 
     @ShellMethod("create developers")
     fun devs() {
@@ -33,6 +32,19 @@ class CodeIndexShell(
         developerRepository.saveAll(devs)
     }
 
+    @ShellMethod("Index issues")
+    fun index(): String {
+        val indexed = issueIndexer.indexIssues("embabel", "embabel-agent")
+        return "Indexed ${indexed.size} issues."
+    }
+
+    @ShellMethod("Process issues")
+    fun process(query: String): String {
+        val agent = AgentInvocation.create<IssueActionSummary>(agentPlatform)
+        val actionSummary = agent.invoke(UserInput(query))
+        return actionSummary.toString()
+    }
+
     @ShellMethod("Issue clusters")
     fun clusters(): String {
         val clusters = issueIndexer.issueClusters()
@@ -41,7 +53,7 @@ class CodeIndexShell(
         }
     }
 
-    @ShellMethod("Search issues")
+    @ShellMethod("Search for issues using natural language")
     fun search(query: String): String {
         val isr = IssueSearchRequest(
             query=query,
@@ -49,11 +61,11 @@ class CodeIndexShell(
             similarityThreshold=0.0,
             state=GHIssueState.OPEN,
         )
-        val results = issueIndexer.findIssues(isr)
-        if (results.isEmpty()) {
+        val similaritySearchResults = issueIndexer.findIssues(isr)
+        if (similaritySearchResults.isEmpty()) {
             return "No issues found for query: $query"
         }
-        return results.joinToString("\n") { "${it.match.title} (${it.match.number}): ${it.score}" }
+        return "Issues:\n\n" + (similaritySearchResults.mapIndexed { i, it ->  "(${i + 1}): ${it.match.title} (#${it.match.number}): ${it.score}" }).joinToString("\n")
     }
 
 }

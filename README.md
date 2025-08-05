@@ -7,7 +7,6 @@
 ![Apache Maven](https://img.shields.io/badge/Apache%20Maven-C71A36?style=for-the-badge&logo=Apache%20Maven&logoColor=white)
 ![ChatGPT](https://img.shields.io/badge/chatGPT-74aa9c?style=for-the-badge&logo=openai&logoColor=white)
 ![JSON](https://img.shields.io/badge/JSON-000?logo=json&logoColor=fff)
-![GitHub Actions](https://img.shields.io/badge/github%20actions-%232671E5.svg?style=for-the-badge&logo=githubactions&logoColor=white)
 ![Docker](https://img.shields.io/badge/docker-%230db7ed.svg?style=for-the-badge&logo=docker&logoColor=white)
 ![IntelliJ IDEA](https://img.shields.io/badge/IntelliJIDEA-000000.svg?style=for-the-badge&logo=intellij-idea&logoColor=white)
 ![Neo4j](https://img.shields.io/badge/Neo4j-008CC1?style=for-the-badge&logo=neo4j&logoColor=white)
@@ -20,13 +19,19 @@
 
 # Embabel Issue Manager Demo
 
-Issue manager agent demonstrating the Embabel agent framework.
+Issue manager agent demonstrating the Embabel agent framework. Uses Neo4j as vector database, although this
+could be replaced by other choices such as Postgres with pgvector.
+
+> We recommend using a database that has vector features rather than a pure vector database, as this allows you to
+> store your data in a more structured way, and use the vector features for semantic search.
 
 Shows:
+
 - Integration with GitHub
 - Domain modeling
 - Neo4j OGM for graph-based data management and vector searching
 - Simple agent flow integrating different data sources
+- Local embedding models with Ollama
 
 ## Features
 
@@ -38,7 +43,7 @@ The `IssueManagerAgent` is a GitHub issue management system that demonstrates Em
 - **Automated Issue Research**: Conducts web searches via the integrated `BraveWebSearchService` to gather comprehensive background information on issues
 - **Developer Assignment**: Intelligently matches issues to developers based on skills and expertise using LLM-powered reasoning
 - **Parallel Processing**: Efficiently processes multiple issues concurrently with configurable concurrency limits
-- **Multi-model Orchestration**: Uses different LLM models for different tasks (query generation vs. issue research) based on their strengths
+- **Multimodel Orchestration**: Uses different LLM models for different tasks (query generation vs. issue research) based on their strengths
 
 ### Neo4j OGM Integration
 
@@ -85,6 +90,38 @@ data class Issue(
 
 ## Getting Started
 
+Environment variables:
+
+- `OPENAI_API_KEY` API key
+- `GITHUB_PERSONAL_ACCESS_TOKEN:` This is optional, but you will likely be rate limited without it.
+- You may wish to customize the `NEO4J_URI`, `NEO4J_USERNAME`, `NEO4J_PASSWORD` environment variables,
+  although the defaulting in `application.properties` will work with the Docker file.
+
+
+Create an `.mcp.env` file to contain secrets for the Docker MCP gateway. The `mcp.env.example` file is an example.
+
+Run `docker compose up` to run the Neo4j database. _You can also change your Neo configuration
+to use your own Neo database if you prefer._
+
+Run the Cypher in `scripts/db.cypher` tp create the vector index for issues.
+
+Install [Ollama](https://ollama.com/) and download the necessary local models:
+
+```bash
+ollama pull all-minilm:l6-v2
+ollama pull gemma:2b
+
+```
+
+Start the Docker MCP gateway with:
+
+```bash
+TBD
+
+```
+
+
+
 Run the shell script to start Embabel under Spring Shell:
 
 ```bash
@@ -92,17 +129,9 @@ cd scripts
 ./shell.sh
 ```
 
-### Example Agents
 
-#### WriteAndReviewAgent (for reference)
-Uses one LLM with a high temperature and creative persona to write a story based on your input,
-then another LLM with a low temperature and different persona to review the story.
 
-```
-x "Tell me a story about...[your topic]"
-```
-
-#### IssueManagerAgent
+### IssueManagerAgent
 Manages GitHub issues with intelligent search, research, and developer assignment.
 
 ```kotlin
@@ -133,10 +162,22 @@ fun processIssues(issues: ResearchedIssues, context: OperationContext): IssueAct
 
 Run these commands in the shell to interact with the agents:
 
-- `devs`: Create all sample developers. _Do this once only._
+- `devs`: Create all sample developers. _Do this once only for each database._
 - `index`: Create all sample issues.
 - `search`: Search for issues using natural language queries.
 - `cluster`: Find similar issues
+- `process`: Invoke an agent. Based on a query, find issues, research them, and assign them to developers.
+
+
+### Simple Example Agent
+
+#### WriteAndReviewAgent (for reference)
+Uses one LLM with a high temperature and creative persona to write a story based on your input,
+then another LLM with a low temperature and different persona to review the story.
+
+```
+x "Tell me a story about...[your topic]"
+```
 
 ## Architecture
 
@@ -147,6 +188,13 @@ Embabel integrates with Neo4j using Spring Data Neo4j and Neo4j OGM, providing:
 - **Graph-based Relationship Management**: Maintains complex relationships between entities
 - **Efficient Query Execution**: Leverages Cypher for optimized graph queries
 - **Agent Orchestration**: Coordinates multiple specialized agents with different capabilities
+
+## Moving This Codebase Forward
+
+- Although written in Kotlin, this codebase can be used in Java applications
+and new functionality can be added in Java.
+- The use of Spring Shell is convenient for getting started, but it's also easy to use the agents in any other UI or in a headless application. Please see Embabel examples for use of MCP clients such as Claude Desktop, which is particularly important.
+- Issue research is hard-coded to use the [Embabel Agent Framework](https://github.com/embabel/embabel-agent) repository, but this is easy to change.
 
 ## What is Embabel?
 

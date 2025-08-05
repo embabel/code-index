@@ -1,12 +1,13 @@
 package com.embabel.codeindex.agent
 
-import com.embabel.BraveWebSearchService
 import com.embabel.agent.api.annotation.AchievesGoal
 import com.embabel.agent.api.annotation.Action
 import com.embabel.agent.api.annotation.Agent
+import com.embabel.agent.api.annotation.Export
 import com.embabel.agent.api.common.OperationContext
 import com.embabel.agent.api.common.PromptRunner
 import com.embabel.agent.api.common.createObject
+import com.embabel.agent.core.CoreToolGroups
 import com.embabel.agent.domain.io.UserInput
 import com.embabel.codeindex.domain.Developer
 import com.embabel.codeindex.domain.DeveloperRepository
@@ -66,7 +67,6 @@ data class IssueManagerConfig(
 class IssueManagerAgent(
     private val issueIndexer: IssueIndexer,
     private val config: IssueManagerConfig,
-    private val brave: BraveWebSearchService,
     private val developerRepository: DeveloperRepository,
 ) {
 
@@ -86,8 +86,7 @@ class IssueManagerAgent(
     @Action
     fun researchIssues(issues: MatchingIssues, context: OperationContext): ResearchedIssues {
         val pr = context.promptRunner(LlmOptions.fromModel(config.summaryModel))
-            .withToolObject(brave)
-//            .withToolGroup(CoreToolGroups.WEB)
+            .withToolGroup(CoreToolGroups.WEB)
        val researchedIssues: List<ResearchedIssue> = context.parallelMap(issues.issues, maxConcurrency = 5) { issue ->
             pr.createObject("""
             Research the following issue:
@@ -102,7 +101,12 @@ class IssueManagerAgent(
     }
 
     @Action
-    @AchievesGoal(description="Issues have been processed")
+    @AchievesGoal(description="Issues have been processed",
+        export=Export(
+            remote=true,
+            startingInputTypes = [UserInput::class],
+        )
+    )
     fun processIssues(issues: ResearchedIssues, context: OperationContext): IssueActionSummary {
         val actionList = issues.issues.filter { it.difficultyOfSolving < 5 }
         val summary = context.promptRunner(LlmOptions.fromModel(config.summaryModel))
