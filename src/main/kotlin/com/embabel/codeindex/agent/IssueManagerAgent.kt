@@ -12,8 +12,8 @@ import com.embabel.agent.domain.io.UserInput
 import com.embabel.codeindex.domain.Developer
 import com.embabel.codeindex.domain.DeveloperRepository
 import com.embabel.codeindex.domain.Issue
-import com.embabel.codeindex.service.IssueIndexer
 import com.embabel.codeindex.service.IssueSearchRequest
+import com.embabel.codeindex.service.NeoOgmIssueIndexer
 import com.embabel.common.ai.model.LlmOptions
 import com.embabel.common.core.types.SimilarityResult
 import org.kohsuke.github.GHIssueState
@@ -56,16 +56,15 @@ data class IssueActionSummary(
 )
 
 
-
 @ConfigurationProperties("issue.manager")
 data class IssueManagerConfig(
-    val queryModel : String,
+    val queryModel: String,
     val summaryModel: String,
 )
 
 @Agent(description = "GitHub issue manager")
 class IssueManagerAgent(
-    private val issueIndexer: IssueIndexer,
+    private val issueIndexer: NeoOgmIssueIndexer,
     private val config: IssueManagerConfig,
     private val developerRepository: DeveloperRepository,
 ) {
@@ -75,11 +74,20 @@ class IssueManagerAgent(
     @Action
     fun searchForMatchingIssues(userInput: UserInput, context: OperationContext): MatchingIssues {
         val searchQuery = context.promptRunner(LlmOptions.fromModel(config.queryModel))
-            .generateText("""
+            .generateText(
+                """
             Given this user input, search for GitHub issues that match the query.
             User input: ${userInput.content}
-        """.trimIndent())
-        val issues = issueIndexer.findIssues(IssueSearchRequest(searchQuery, topK = 10, similarityThreshold = 0.0, state = GHIssueState.OPEN))
+        """.trimIndent()
+            )
+        val issues = issueIndexer.searchIssues(
+            IssueSearchRequest(
+                searchQuery,
+                topK = 10,
+                similarityThreshold = 0.0,
+                state = GHIssueState.OPEN
+            )
+        )
         return MatchingIssues(issues)
     }
 
@@ -87,36 +95,45 @@ class IssueManagerAgent(
     fun researchIssues(issues: MatchingIssues, context: OperationContext): ResearchedIssues {
         val pr = context.promptRunner(LlmOptions.fromModel(config.summaryModel))
             .withToolGroup(CoreToolGroups.WEB)
-       val researchedIssues: List<ResearchedIssue> = context.parallelMap(issues.issues, maxConcurrency = 5) { issue ->
-            pr.createObject("""
+        val researchedIssues: List<ResearchedIssue> = context.parallelMap(issues.issues, maxConcurrency = 5) { issue ->
+            pr.createObject(
+                """
             Research the following issue:
             ${issue.match.title} (${issue.match.number}) 
             ${issue.match.body}
             Do web research to find relevant information about this issue.
             Assess the difficulty of solving this issue on a scale from 1 to 10, where 1 is very easy and 10 is very difficult.
             Create an action plan in no more than 50 words.
-        """.trimIndent())
+        """.trimIndent()
+            )
         }
         return ResearchedIssues(researchedIssues)
     }
 
     @Action
-    @AchievesGoal(description="Issues have been processed",
-        export=Export(
-            remote=true,
+    @AchievesGoal(
+        description = "Issues have been processed",
+        export = Export(
+            remote = true,
             startingInputTypes = [UserInput::class],
         )
     )
     fun processIssues(issues: ResearchedIssues, context: OperationContext): IssueActionSummary {
         val actionList = issues.issues.filter { it.difficultyOfSolving < 5 }
         val summary = context.promptRunner(LlmOptions.fromModel(config.summaryModel))
-            .generateText("""
+            .generateText(
+                """
             Summarize the following issues that are easy to solve:
             ${actionList.joinToString("\n") { "${it.issue.title} (${it.issue.number}) - Difficulty: ${it.difficultyOfSolving}" }}
-        """.trimIndent())
+        """.trimIndent()
+            )
         val allDevs = developerRepository.findAll()
         val assignedIssues = context.parallelMap(actionList, maxConcurrency = 5) { issue ->
-            val developerChoice = findAppropriateDeveloper(issue.issue, context.promptRunner(LlmOptions.fromModel(config.summaryModel)), allDevs)
+            val developerChoice = findAppropriateDeveloper(
+                issue.issue,
+                context.promptRunner(LlmOptions.fromModel(config.summaryModel)),
+                allDevs
+            )
             if (developerChoice != null) {
                 issue.assignToDeveloper(developerChoice.developer) // Assign to a developer, could be parameterized
             }
@@ -129,16 +146,22 @@ class IssueManagerAgent(
         )
     }
 
-    private fun findAppropriateDeveloper(issue: Issue, promptRunner: PromptRunner, developers: Iterable<Developer>): DeveloperChoice? {
+    private fun findAppropriateDeveloper(
+        issue: Issue,
+        promptRunner: PromptRunner,
+        developers: Iterable<Developer>
+    ): DeveloperChoice? {
         data class DeveloperNameChoice(val name: String, val reason: String)
+
         val prompt = """
             Given the issue title and body, suggest a developer who would be best suited to solve this issue.
             Issue title: ${issue.title}
             Issue body: ${issue.body}
-            Available developers: \n${developers.joinToString("\n\t-") {dev -> "Developer name: [${dev.name}], skills=[${dev.skillSet}]" }}
+            Available developers: \n${developers.joinToString("\n\t-") { dev -> "Developer name: [${dev.name}], skills=[${dev.skillSet}]" }}
         """.trimIndent()
         val developerNameChoice = promptRunner.createObject<DeveloperNameChoice>(prompt)
         logger.info("Developer choice $developerNameChoice for issue: ${issue.title} (${issue.number})")
-        return developers.firstOrNull { it.name == developerNameChoice.name }?.let  {dev -> DeveloperChoice(dev, developerNameChoice.reason) }
+        return developers.firstOrNull { it.name == developerNameChoice.name }
+            ?.let { dev -> DeveloperChoice(dev, developerNameChoice.reason) }
     }
 }

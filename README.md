@@ -98,7 +98,8 @@ data class Issue(
 Environment variables:
 
 - `OPENAI_API_KEY` API key
-- `GITHUB_PERSONAL_ACCESS_TOKEN:` This is optional, but you will likely be rate limited without it.
+- `GITHUB_PERSONAL_ACCESS_TOKEN:` This is optional, but you will likely be rate limited without it. **Without this set,
+  the application may hang as GitHub refuses to respond to the request in a timely manner.**
 - You may wish to customize the `NEO4J_URI`, `NEO4J_USERNAME`, `NEO4J_PASSWORD` environment variables,
   although the defaulting in `application.properties` will work with the Docker file.
 
@@ -177,11 +178,12 @@ fun processIssues(issues: ResearchedIssues, context: OperationContext): IssueAct
 
 Run these commands in the shell to interact with the agents:
 
-- `devs`: Create all sample developers. _Do this once only for each database._
-- `index`: Create all sample issues.
-- `search`: Search for issues using natural language queries.
-- `cluster`: Find similar issues
-- `process`: Invoke an agent. Based on a query, find issues, research them, and assign them to developers.
+- `developers`: Create all sample developers. _Do this once only for each database._
+- `index-repo`: Index issues from a GitHub repository into Neo4j.
+- `search-issues`: Search for issues using natural language queries. Put queries in quotes if need be. Presently relies
+  entirely on vector search. Should probably add full text search, but need to understand requirements.
+- `cluster-issues`: Find similar issues
+- `process-issues`: Invoke an agent. Based on a query, find issues, research them, and assign them to developers.
 
 ### Simple Example Agent
 

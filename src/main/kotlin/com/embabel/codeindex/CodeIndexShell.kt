@@ -9,18 +9,23 @@ import com.embabel.codeindex.domain.DeveloperRepository
 import com.embabel.codeindex.service.IssueIndexer
 import com.embabel.codeindex.service.IssueSearchRequest
 import org.kohsuke.github.GHIssueState
+import org.kohsuke.github.GitHub
 import org.springframework.shell.standard.ShellComponent
 import org.springframework.shell.standard.ShellMethod
+import org.springframework.shell.standard.ShellOption
+import java.time.Duration
+import java.time.Instant
 
 @ShellComponent
 class CodeIndexShell(
     private val issueIndexer: IssueIndexer,
     private val developerRepository: DeveloperRepository,
     private val agentPlatform: AgentPlatform,
+    private val gitHub: GitHub,
 ) {
 
     @ShellMethod("Persist developers")
-    fun devs() {
+    fun developers() {
         val devs = listOf(
             Developer(
                 "Rod",
@@ -39,22 +44,40 @@ class CodeIndexShell(
         println("Persisted ${devs.size} developers:\n\t${saved.joinToString("\n\t")}")
     }
 
-    @ShellMethod("Index issues")
-    fun index(): String {
-        val indexed = issueIndexer.indexIssues("embabel", "embabel-agent")
+    @ShellMethod("Index issues in a GitHub repository")
+    fun indexRepo(
+        @ShellOption(help = "owner", defaultValue = "embabel")
+        owner: String = "embabel",
+        @ShellOption(help = "repo", defaultValue = "embabel-agent")
+        repo: String,
+        @ShellOption(help = "days back", defaultValue = "30")
+        daysBack: Long = 30,
+    ): String {
+        val repository = gitHub.getRepository("$owner/$repo")
+        val since = Instant.now().minus(Duration.ofDays(daysBack))
+        println("Retrieving GitHub issues for $owner/$repo in last $daysBack days")
+
+        val ghIssues = repository.queryIssues()
+            .state(GHIssueState.OPEN)
+            .since(since)
+            .list()
+            .sortedByDescending { it.updatedAt }
+        println("Found ${ghIssues.size} issues to index")
+
+        val indexed = issueIndexer.indexIssues(ghIssues)
         return "Indexed ${indexed.size} issues."
     }
 
     @ShellMethod("Process issues")
-    fun process(query: String): String {
+    fun processIssues(query: String): String {
         // Invoke an agent to process issues
         val agent = AgentInvocation.create<IssueActionSummary>(agentPlatform)
         val actionSummary = agent.invoke(UserInput(query))
         return actionSummary.toString()
     }
 
-    @ShellMethod("Issue clusters")
-    fun clusters(): String {
+    @ShellMethod("Show issue clusters")
+    fun issueClusters(): String {
         val clusters = issueIndexer.issueClusters()
         return clusters.joinToString("\n") { cluster ->
             "${cluster.similar.size} - Cluster from ${cluster.anchor.infoString()} to ${
@@ -64,14 +87,14 @@ class CodeIndexShell(
     }
 
     @ShellMethod("Search for issues using natural language")
-    fun search(query: String): String {
+    fun searchIssues(query: String): String {
         val isr = IssueSearchRequest(
             query = query,
             topK = 10,
             similarityThreshold = 0.0,
             state = GHIssueState.OPEN,
         )
-        val similaritySearchResults = issueIndexer.findIssues(isr)
+        val similaritySearchResults = issueIndexer.searchIssues(isr)
         if (similaritySearchResults.isEmpty()) {
             return "No issues found for query: $query"
         }

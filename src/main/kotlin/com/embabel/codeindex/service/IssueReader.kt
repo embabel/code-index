@@ -1,45 +1,36 @@
 package com.embabel.codeindex.service
 
 import com.embabel.common.util.loggerFor
-import org.kohsuke.github.*
+import org.kohsuke.github.GHDirection
+import org.kohsuke.github.GHIssue
+import org.kohsuke.github.GHIssueSearchBuilder
+import org.kohsuke.github.GitHub
 import org.springframework.beans.factory.annotation.Value
-import org.springframework.stereotype.Service
-import java.time.Duration
-import java.time.Instant
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Configuration
 import java.time.LocalDateTime
 
 /**
- * Service to read issues from GitHub.
+ * Make GitHub API available as a Spring bean.
  * @param token Personal access token for GitHub API, if null, connects anonymously
  * and may be rate limited.
  */
-@Service
-class GitHubReader(
+@Configuration
+class GitHubConfig(
     @param:Value("\${GITHUB_PERSONAL_ACCESS_TOKEN:#{null}}")
     private val token: String? = null,
 ) {
 
-    val github: GitHub = if (token != null) GitHub.connectUsingOAuth(token) else GitHub.connectAnonymously()
-
-    fun getRecentIssues(
-        owner: String,
-        repo: String,
-        daysBack: Long,
-        state: GHIssueState,
-    ): List<GHIssue> {
-        return try {
-            val repository = github.getRepository("$owner/$repo")
-            val since = Instant.now().minus(Duration.ofDays(daysBack))
-            repository.queryIssues()
-                .state(state)
-                .since(since)
-                .list()
-                .sortedByDescending { it.updatedAt }
-        } catch (e: Exception) {
-            loggerFor<GitHubReader>().error("Error fetching recent issues: ${e.message}")
-            emptyList()
-        }
+    private val github: GitHub = if (token != null) {
+        loggerFor<GitHubConfig>().info("Connecting to GitHub using personal access token.")
+        GitHub.connectUsingOAuth(token)
+    } else {
+        loggerFor<GitHubConfig>().warn("No GitHub token configured: The application will connect anonymously and will be rate limited.")
+        GitHub.connectAnonymously()
     }
+
+    @Bean
+    fun github(): GitHub = github
 
 //    // Search for recently updated issues across all repositories you have access to
 //    fun searchRecentIssues(hoursBack: Int = 24, state: String = "open"): List<GHIssue> {
