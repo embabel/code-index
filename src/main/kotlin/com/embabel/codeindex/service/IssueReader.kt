@@ -10,10 +10,14 @@ import java.time.LocalDateTime
 
 /**
  * Service to read issues from GitHub.
+ * @param token Personal access token for GitHub API, if null, connects anonymously
+ * and may be rate limited.
  */
 @Service
-class GitHubReader(@Value("\${GITHUB_PERSONAL_ACCESS_TOKEN:#{null}}")
-                   private val token: String? = null) {
+class GitHubReader(
+    @param:Value("\${GITHUB_PERSONAL_ACCESS_TOKEN:#{null}}")
+    private val token: String? = null,
+) {
 
     val github: GitHub = if (token != null) GitHub.connectUsingOAuth(token) else GitHub.connectAnonymously()
 
@@ -26,7 +30,6 @@ class GitHubReader(@Value("\${GITHUB_PERSONAL_ACCESS_TOKEN:#{null}}")
         return try {
             val repository = github.getRepository("$owner/$repo")
             val since = Instant.now().minus(Duration.ofDays(daysBack))
-
             repository.queryIssues()
                 .state(state)
                 .since(since)

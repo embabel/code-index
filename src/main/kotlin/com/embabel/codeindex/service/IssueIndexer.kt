@@ -37,7 +37,7 @@ class IssueIndexer(
     private val cypherSearch: OgmCypherSearch,
     modelProvider: ModelProvider,
     private val sessionFactory: SessionFactory,
-) : NavigableRagService /*RepositoryRagService*/ {
+) : NavigableRagService {
 
     private val logger = LoggerFactory.getLogger(IssueIndexer::class.java)
 
@@ -86,13 +86,6 @@ class IssueIndexer(
         }
     }
 
-    fun save(entityData: EntityData): EntityData {
-        return when (entityData) {
-            is Issue -> issueRepository.save(entityData)
-            else -> throw IllegalArgumentException("Unsupported entity type: ${entityData::class.java}")
-        }
-    }
-
     override val name: String = "Issue Indexer"
 
     override val description: String =
@@ -102,26 +95,21 @@ class IssueIndexer(
         return "Issue Indexer Service: $name, Description: $description, Model: ${embeddingService.infoString(verbose)}"
     }
 
+    @Transactional(readOnly = true)
     fun findIssues(issueSearchRequest: IssueSearchRequest): List<SimilarityResult<Issue>> {
         val embedding = embeddingService.model.embed(issueSearchRequest.query)
         val session = sessionFactory.openSession()
         //  CALL db.index.fulltext.queryNodes('issue_fulltext', ${'$'}queryText)
-        val query = """
-        CALL db.index.vector.queryNodes('issue_embeddings', ${'$'}k, ${'$'}queryVector) 
-        YIELD node AS m, score 
-        WHERE (${'$'}state = 'ALL' OR m.state = ${'$'}state) AND score > ${'$'}similarityThreshold
-        RETURN m AS match, score
-        ORDER BY score DESC
-    """.trimIndent()
         val params = mapOf(
             "k" to issueSearchRequest.topK,
             "state" to issueSearchRequest.state.name,
             "queryVector" to embedding,
             "similarityThreshold" to issueSearchRequest.similarityThreshold,
         )
-        logger.info("Searching for issues {} with query {}, params={}", issueSearchRequest, query, params)
 
-        val results = session.query(query, params).queryResults()
+        val results =
+            cypherSearch.query(purpose = "issue search", query = "issue_search", params = params, logger = logger)
+                .queryResults()
         return results.map { record ->
             val issue = record["match"] as Issue
             val score = record["score"] as Double

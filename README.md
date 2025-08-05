@@ -39,18 +39,23 @@ Shows:
 
 The `IssueManagerAgent` is a GitHub issue management system that demonstrates Embabel's capabilities:
 
-- **Intelligent Issue Matching**: Transforms natural language queries into vector embeddings and uses Neo4j's vector search to find semantically relevant GitHub issues
-- **Automated Issue Research**: Conducts web searches via the integrated `BraveWebSearchService` to gather comprehensive background information on issues
-- **Developer Assignment**: Intelligently matches issues to developers based on skills and expertise using LLM-powered reasoning
+- **Intelligent Issue Matching**: Transforms natural language queries into vector embeddings and uses Neo4j's vector
+  search to find semantically relevant GitHub issues
+- **Automated Issue Research**: Conducts web searches via the integrated `BraveWebSearchService` to gather comprehensive
+  background information on issues
+- **Developer Assignment**: Intelligently matches issues to developers based on skills and expertise using LLM-powered
+  reasoning
 - **Parallel Processing**: Efficiently processes multiple issues concurrently with configurable concurrency limits
-- **Multimodel Orchestration**: Uses different LLM models for different tasks (query generation vs. issue research) based on their strengths
+- **Multimodel Orchestration**: Uses different LLM models for different tasks (query generation vs. issue research)based
+  on their strengths
 
 ### Neo4j OGM Integration
 
 Embabel leverages Neo4j's Object Graph Mapping (OGM) for powerful graph-based data management:
 
 - **Vector Search Capabilities**: Utilizes Neo4j's vector index for high-performance semantic similarity matching
-- **Graph Domain Modeling**: Maps domain objects like `Issue`, `Repository`, and `Organization` to Neo4j nodes with proper relationships
+- **Graph Domain Modeling**: Maps domain objects like `Issue`, `Repository`, and `Organization` to Neo4j nodes with
+  proper relationships
 - **Transactional Operations**: Ensures data consistency with Spring-managed transactions
 - **Cypher Query Language**: Performs advanced vector similarity searches using Cypher queries
 
@@ -82,7 +87,7 @@ data class Issue(
     val body: String?,
     val number: Int,
     override val embedding: Embedding? = null,
-    @Relationship(type="BELONGS_TO", direction = Relationship.Direction.OUTGOING)
+    @Relationship(type = "BELONGS_TO", direction = Relationship.Direction.OUTGOING)
     val repository: Repository?,
     val state: GHIssueState,
 ) : Embedded
@@ -96,7 +101,6 @@ Environment variables:
 - `GITHUB_PERSONAL_ACCESS_TOKEN:` This is optional, but you will likely be rate limited without it.
 - You may wish to customize the `NEO4J_URI`, `NEO4J_USERNAME`, `NEO4J_PASSWORD` environment variables,
   although the defaulting in `application.properties` will work with the Docker file.
-
 
 Create an `.mcp.env` file to contain secrets for the Docker MCP gateway. The `mcp.env.example` file is an example.
 
@@ -113,14 +117,20 @@ ollama pull gemma:2b
 
 ```
 
-Start the Docker MCP gateway with:
+Web search uses the Model Context Protocol (MCP) to access tools and services.
+
+The default source is the Docker Desktop MCP server, which is installed with Docker Desktop.
+
+To ensure tools are available and startup doesn't time out, first pull models with:
 
 ```bash
-TBD
-
+docker login
+docker mcp gateway run
 ```
 
+When the gateway has come up you can kill it and start the Embabel server.
 
+```
 
 Run the shell script to start Embabel under Spring Shell:
 
@@ -129,9 +139,8 @@ cd scripts
 ./shell.sh
 ```
 
-
-
 ### IssueManagerAgent
+
 Manages GitHub issues with intelligent search, research, and developer assignment.
 
 ```kotlin
@@ -140,13 +149,19 @@ Manages GitHub issues with intelligent search, research, and developer assignmen
 fun processIssues(issues: ResearchedIssues, context: OperationContext): IssueActionSummary {
     val actionList = issues.issues.filter { it.difficultyOfSolving < 5 }
     val summary = context.promptRunner(LlmOptions.fromModel(config.summaryModel))
-        .generateText("""
+        .generateText(
+            """
             Summarize the following issues that are easy to solve:
             ${actionList.joinToString("\n") { "${it.issue.title} (${it.issue.number}) - Difficulty: ${it.difficultyOfSolving}" }}
-        """.trimIndent())
+        """.trimIndent()
+        )
     val allDevs = developerRepository.findAll()
     val assignedIssues = context.parallelMap(actionList, maxConcurrency = 5) { issue ->
-        val developerChoice = findAppropriateDeveloper(issue.issue, context.promptRunner(LlmOptions.fromModel(config.summaryModel)), allDevs)
+        val developerChoice = findAppropriateDeveloper(
+            issue.issue,
+            context.promptRunner(LlmOptions.fromModel(config.summaryModel)),
+            allDevs
+        )
         if (developerChoice != null) {
             issue.assignToDeveloper(developerChoice.developer)
         }
@@ -168,10 +183,10 @@ Run these commands in the shell to interact with the agents:
 - `cluster`: Find similar issues
 - `process`: Invoke an agent. Based on a query, find issues, research them, and assign them to developers.
 
-
 ### Simple Example Agent
 
 #### WriteAndReviewAgent (for reference)
+
 Uses one LLM with a high temperature and creative persona to write a story based on your input,
 then another LLM with a low temperature and different persona to review the story.
 
@@ -192,9 +207,13 @@ Embabel integrates with Neo4j using Spring Data Neo4j and Neo4j OGM, providing:
 ## Moving This Codebase Forward
 
 - Although written in Kotlin, this codebase can be used in Java applications
-and new functionality can be added in Java.
-- The use of Spring Shell is convenient for getting started, but it's also easy to use the agents in any other UI or in a headless application. Please see Embabel examples for use of MCP clients such as Claude Desktop, which is particularly important.
-- Issue research is hard-coded to use the [Embabel Agent Framework](https://github.com/embabel/embabel-agent) repository, but this is easy to change.
+  and new functionality can be added in Java.
+- The use of Spring Shell is convenient for getting started, but it's also easy to use the agents in any other UI or in
+  a headless application. Please see Embabel examples for use of MCP clients such as Claude Desktop, which is
+  particularly important.
+- Issue research is hard-coded to use the [Embabel Agent Framework](https://github.com/embabel/embabel-agent)repository,
+  but this is easy to change.
+- Developers are hard-coded, but this is easy to change.
 
 ## What is Embabel?
 

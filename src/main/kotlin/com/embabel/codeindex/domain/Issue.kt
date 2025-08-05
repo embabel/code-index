@@ -16,7 +16,7 @@ data class Issue(
     val body: String?,
     val number: Int,
     override val embedding: Embedding? = null,
-    @Relationship(type="BELONGS_TO", direction = Relationship.Direction.OUTGOING)
+    @Relationship(type = "BELONGS_TO", direction = Relationship.Direction.OUTGOING)
     val repository: Repository?,
     val state: GHIssueState,
 ) : Embedded, MappedEntity {
@@ -30,13 +30,16 @@ data class Issue(
     override val metadata: Map<String, Any?>
         get() = emptyMap()
 
-    override fun infoString(verbose: Boolean?, indent: Int): String  =
-        """|
+    override fun infoString(verbose: Boolean?, indent: Int): String =
+        if (verbose == true)
+            """|
            |Issue 
            |repository: ${repository?.name ?: "unknown"}
            |title: $title
            |body: [$body]
            |""".trimMargin()
+        else
+            "#$number: $title"
 
     /**
      * Allows us to change embedding of an existing object, while retaining identity.
@@ -53,7 +56,7 @@ data class Repository(
     @Id
     val id: Long,
     val name: String,
-    @Relationship(type="BELONGS_TO", direction = Relationship.Direction.OUTGOING)
+    @Relationship(type = "BELONGS_TO", direction = Relationship.Direction.OUTGOING)
     val owner: Organization?,
 )
 
