@@ -1,6 +1,7 @@
 package com.embabel.codeindex.service
 
 import com.embabel.common.util.loggerFor
+import com.embabel.common.util.trim
 import org.kohsuke.github.GHDirection
 import org.kohsuke.github.GHIssue
 import org.kohsuke.github.GHIssueSearchBuilder
@@ -17,12 +18,12 @@ import java.time.LocalDateTime
  */
 @Configuration
 class GitHubConfig(
-    @param:Value("\${GITHUB_PERSONAL_ACCESS_TOKEN:#{null}}")
-    private val token: String? = null,
+    @param:Value("\${GITHUB_PERSONAL_ACCESS_TOKEN}")
+    private val token: String?
 ) {
 
     private val github: GitHub = if (token != null) {
-        loggerFor<GitHubConfig>().info("Connecting to GitHub using personal access token.")
+        loggerFor<GitHubConfig>().info("Connecting to GitHub using personal access token ${trim(token, 14, 5)}")
         GitHub.connectUsingOAuth(token)
     } else {
         loggerFor<GitHubConfig>().warn("No GitHub token configured: The application will connect anonymously and will be rate limited.")

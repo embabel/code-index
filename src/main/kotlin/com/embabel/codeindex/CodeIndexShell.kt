@@ -80,7 +80,7 @@ class CodeIndexShell(
     fun issueClusters(): String {
         val clusters = issueIndexer.issueClusters()
         return clusters.joinToString("\n") { cluster ->
-            "${cluster.similar.size} - Cluster from ${cluster.anchor.infoString()} to ${
+            "${cluster.similar.size} - Cluster from ${cluster.anchor.infoString()} to >> ${
                 cluster.similar.joinToString(", ") { it.match.infoString() }
             }"
         }

@@ -73,7 +73,9 @@ class IssueManagerAgent(
 
     @Action
     fun searchForMatchingIssues(userInput: UserInput, context: OperationContext): MatchingIssues {
-        val searchQuery = context.promptRunner(LlmOptions.fromModel(config.queryModel))
+        val searchQuery = context
+            .ai()
+            .withLlm(LlmOptions.withModel(config.queryModel))
             .generateText(
                 """
             Given this user input, search for GitHub issues that match the query.
@@ -93,7 +95,9 @@ class IssueManagerAgent(
 
     @Action
     fun researchIssues(issues: MatchingIssues, context: OperationContext): ResearchedIssues {
-        val pr = context.promptRunner(LlmOptions.fromModel(config.summaryModel))
+        val pr = context
+            .ai()
+            .withLlm(config.summaryModel)
             .withToolGroup(CoreToolGroups.WEB)
         val researchedIssues: List<ResearchedIssue> = context.parallelMap(issues.issues, maxConcurrency = 5) { issue ->
             pr.createObject(
@@ -120,7 +124,9 @@ class IssueManagerAgent(
     )
     fun processIssues(issues: ResearchedIssues, context: OperationContext): IssueActionSummary {
         val actionList = issues.issues.filter { it.difficultyOfSolving < 5 }
-        val summary = context.promptRunner(LlmOptions.fromModel(config.summaryModel))
+        val summary = context
+            .ai()
+            .withLlm(config.summaryModel)
             .generateText(
                 """
             Summarize the following issues that are easy to solve:

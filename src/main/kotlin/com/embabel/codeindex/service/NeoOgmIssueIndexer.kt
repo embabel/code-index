@@ -3,17 +3,13 @@ package com.embabel.codeindex.service
 import com.embabel.agent.rag.*
 import com.embabel.agent.rag.neo.ogm.OgmCypherSearch
 import com.embabel.codeindex.domain.*
-import com.embabel.common.ai.model.AutoModelSelectionCriteria
-import com.embabel.common.ai.model.ModelProvider
+import com.embabel.common.core.types.HasInfoString
 import com.embabel.common.core.types.SimilarityResult
-import com.embabel.common.core.types.SimpleSimilaritySearchResult
 import com.embabel.common.core.types.TextSimilaritySearchRequest
 import com.embabel.common.core.types.ZeroToOne
 import org.kohsuke.github.GHIssue
 import org.kohsuke.github.GHIssueState
 import org.kohsuke.github.GitHub
-import org.neo4j.driver.internal.InternalNode
-import org.neo4j.driver.internal.value.IntegerValue
 import org.neo4j.ogm.session.SessionFactory
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -36,37 +32,36 @@ class NeoOgmIssueIndexer(
     private val organizationRepository: OrganizationRepository,
     private val repositoryRepository: RepositoryRepository,
     private val cypherSearch: OgmCypherSearch,
-    modelProvider: ModelProvider,
+    private val store: WritableContentElementRepository,
+    private val ragService: RagService,
     private val sessionFactory: SessionFactory,
-) : NavigableRagService, IssueIndexer {
+) : IssueIndexer, HasInfoString {
 
     private val logger = LoggerFactory.getLogger(NeoOgmIssueIndexer::class.java)
 
-    private val embeddingService = modelProvider.getEmbeddingService(AutoModelSelectionCriteria)
+//    @Transactional(readOnly = true)
+//    override fun search(ragRequest: RagRequest): RagResponse {
+//        val issues = searchIssues(
+//            IssueSearchRequest(
+//                query = ragRequest.query,
+//                topK = ragRequest.topK,
+//                similarityThreshold = ragRequest.similarityThreshold,
+//                state = GHIssueState.ALL,
+//            )
+//        )
+//        return RagResponse(
+//            service = this.name,
+//            results = issues,
+//        )
+//    }
 
-    @Transactional(readOnly = true)
-    override fun search(ragRequest: RagRequest): RagResponse {
-        val issues = searchIssues(
-            IssueSearchRequest(
-                query = ragRequest.query,
-                topK = ragRequest.topK,
-                similarityThreshold = ragRequest.similarityThreshold,
-                state = GHIssueState.ALL,
-            )
-        )
-        return RagResponse(
-            service = this.name,
-            results = issues,
-        )
-    }
-
-    override fun explore(
+    fun explore(
         retrievable: Retrievable,
         explorationRequest: ExplorationRequest
     ): Retrievable {
         if (retrievable is Issue) {
             return issueRepository.findById(
-                retrievable.githubId,
+                retrievable.githubId.toString(),
                 (explorationRequest as? DepthExplorationRequest)?.depth ?: 2
             ).orElseThrow()
         }
@@ -80,7 +75,7 @@ class NeoOgmIssueIndexer(
     ): Issue? {
         return when (label) {
             "Issue" -> issueRepository.findById(
-                id.toLong(),
+                id,
                 (explorationRequest as? DepthExplorationRequest)?.depth ?: 2
             ).orElse(null)
 
@@ -88,63 +83,43 @@ class NeoOgmIssueIndexer(
         }
     }
 
-    override val name: String = "Issue Indexer"
+    val name: String = "Issue Indexer"
 
-    override val description: String =
+    val description: String =
         "Indexes GitHub issues and allows searching for similar issues based on their embeddings."
 
     override fun infoString(verbose: Boolean?, indent: Int): String {
-        return "Issue Indexer Service: $name, Description: $description, Model: ${embeddingService.infoString(verbose)}"
+        return "Issue Indexer Service: $name, Description: $description}"
     }
 
     @Transactional(readOnly = true)
     override fun searchIssues(issueSearchRequest: IssueSearchRequest): List<SimilarityResult<Issue>> {
-        val embedding = embeddingService.model.embed(issueSearchRequest.query)
-        val session = sessionFactory.openSession()
-        //  CALL db.index.fulltext.queryNodes('issue_fulltext', ${'$'}queryText)
-        val params = mapOf(
-            "k" to issueSearchRequest.topK,
-            "state" to issueSearchRequest.state.name,
-            "queryVector" to embedding,
-            "similarityThreshold" to issueSearchRequest.similarityThreshold,
+        val issues = ragService.search(
+            RagRequest(
+                query = issueSearchRequest.query.sanitizeFulltextQuery(),
+                topK = issueSearchRequest.topK,
+                similarityThreshold = issueSearchRequest.similarityThreshold,
+                contentElementSearch = ContentElementSearch.NONE,
+                entitySearch = TypedEntitySearch(Issue::class.java),
+            )
         )
-
-        val results =
-            cypherSearch.query(purpose = "issue search", query = "issue_search", params = params, logger = logger)
-                .queryResults()
-        return results.map { record ->
-            val issue = record["match"] as Issue
-            val score = record["score"] as Double
-            SimpleSimilaritySearchResult(issue, score)
+        return issues.results.filter {
+            it.match is Issue
         }
+            .filter {
+                (it.match as Issue).state == issueSearchRequest.state || issueSearchRequest.state == GHIssueState.ALL
+            } as List<SimilarityResult<Issue>>
     }
 
     @Transactional(readOnly = true)
-    override fun issueClusters(): List<EntityCluster<Issue>> {
-        val result = cypherSearch.query(
-            purpose = "cluster",
-            query = "vector_cluster",
-            params = mapOf(
-                "vectorIndex" to "issue_embeddings",
-                "state" to GHIssueState.ALL,
-                "similarityThreshold" to 0.5,
-                "k" to 10,
-            ),
-            logger = logger,
+    override fun issueClusters(): List<Cluster<Issue>> {
+        return cypherSearch.findClusters(
+            ClusterRetrievalRequest(
+                entitySearch = TypedEntitySearch(Issue::class.java),
+                similarityThreshold = 0.6,
+                topK = 10,
+            )
         )
-        return result.map { row ->
-            val anchor = row["anchor"] as Issue
-            val similarIssues = (row["similarIssues"]) as Array<Map<String, Any>>
-            val similar = similarIssues.map { issueMap ->
-                // TODO This is messy
-                val inode = issueMap["match"] as InternalNode
-                val matchId = inode.get("githubId") as IntegerValue
-                val score = issueMap["score"] as Double
-                val match = issueRepository.findById(matchId.asLong()).orElseThrow()
-                SimpleSimilaritySearchResult(match, score)
-            }
-            EntityCluster(anchor, similar)
-        }
     }
 
     @Transactional
@@ -155,13 +130,11 @@ class NeoOgmIssueIndexer(
 
         val indexed = ghIssues.mapNotNull { ghIssue ->
             logger.info("Issue: {}: {}", ghIssue.title, ghIssue.htmlUrl)
-            if (issueRepository.existsById(ghIssue.id)) {
+            if (issueRepository.existsById(ghIssue.id.toString())) {
                 logger.info("Issue {} - #{} already indexed, skipping.", ghIssue.title, ghIssue.number)
                 return@mapNotNull null
             }
-            val embeddingBasis = (ghIssue.body ?: "").ifBlank { ghIssue.title }
-            val embedding = embeddingService.model.embed(embeddingBasis)
-            saveIssue(ghIssue, embedding)
+            saveIssue(ghIssue)
         }
         return indexed
     }
@@ -183,7 +156,8 @@ class NeoOgmIssueIndexer(
             val newRepository = Repository(
                 id = ghr.id,
                 name = ghr.name,
-                owner = owner
+                owner = owner,
+                cloneUrl = ghr.httpTransportUrl,
             )
             repositoryRepository.save(newRepository)
         })
@@ -192,7 +166,7 @@ class NeoOgmIssueIndexer(
     /**
      * Save a GH issue as our issue
      */
-    fun saveIssue(issue: GHIssue, embedding: Embedding): Issue {
+    fun saveIssue(issue: GHIssue): Issue {
         val repository: Repository = findOrSaveRepository(issue.repository.id)
         val newIssue = Issue(
             githubId = issue.id,
@@ -201,9 +175,11 @@ class NeoOgmIssueIndexer(
             number = issue.number,
             repository = repository,
             state = issue.state,
-            embedding = embedding,
+            url = issue.htmlUrl.toString(),
         )
-        return issueRepository.save(newIssue)
+        val saved = issueRepository.save(newIssue)
+        store.onNewRetrievables(listOf(saved))
+        return saved
     }
 }
 

@@ -15,17 +15,17 @@
  */
 package com.embabel
 
-import com.embabel.agent.config.annotation.*
+import com.embabel.agent.config.annotation.EnableAgents
+import com.embabel.agent.config.annotation.LoggingThemes
 import org.springframework.boot.autoconfigure.SpringBootApplication
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan
 import org.springframework.boot.runApplication
 
 @ConfigurationPropertiesScan
-@SpringBootApplication
-@EnableAgentShell
-@EnableAgents(loggingTheme = LoggingThemes.STAR_WARS,
-    localModels = [LocalModels.OLLAMA],
-    mcpServers = [McpServers.DOCKER_DESKTOP]
+@SpringBootApplication//(exclude = [org.springframework.boot.autoconfigure.data.neo4j.Neo4jDataAutoConfiguration::class])
+@EnableAgents(
+    loggingTheme = LoggingThemes.STAR_WARS,
+//    mcpServers = [McpServers.DOCKER_DESKTOP]
 )
 class CodeIndexApplication
 
